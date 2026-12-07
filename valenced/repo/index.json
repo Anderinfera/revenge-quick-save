@@ -12,13 +12,26 @@
       ],
       "icon": "EyeSlashIcon",
       "channels": {
-        "latest": "1.0.0"
+        "latest": "1.1.0"
       },
       "versions": {
         "1.0.0": {
           "url": "https://raw.githubusercontent.com/Anderinfera/revenge-quick-save/main/valenced/repo/pool/anderinfera.channel-hide@1.0.0.zip",
           "sha256": "5b652631f420554a28857d4e64d7ada82c43e44b7b57a6ba9df8860f712c3bf4",
           "size": 3128,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        },
+        "1.1.0": {
+          "url": "https://raw.githubusercontent.com/Anderinfera/revenge-quick-save/main/valenced/repo/pool/anderinfera.channel-hide@1.1.0.zip",
+          "sha256": "318c2711a5f2948d6c89aba5660421b7a51093f436c1dbb4793a699e6851342b",
+          "size": 3504,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
