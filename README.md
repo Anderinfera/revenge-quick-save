@@ -15,6 +15,14 @@ https://raw.githubusercontent.com/Anderinfera/revenge-quick-save/main/valenced/r
 Potem Plugins → `+` (Browse Plugins) → QuickSave → Install. Kod: `valenced/`, CI: `.github/workflows/valenced.yml`
 (działa tak samo jak dla Revenge Next poniżej).
 
+## ChannelHide (Valenced)
+
+Osobny plugin z tego samego repozytorium (Plugins → `+` → ChannelHide). Ukrywa wiadomości wybranych
+użytkowników tylko na wybranych kanałach (oraz w ich wątkach). Działa wyłącznie wizualnie: wiersz czatu
+nie jest rysowany, nic nie jest wysyłane do Discorda. Hook `ChatManager.createRow` pochodzi z
+[Hide Blocked Messages](https://github.com/Valenced/valenced-community-plugins/tree/main/plugins/hide-blocked-messages)
+autorstwa [Palm](https://github.com/PalmDevs) (GPL-3.0).
+
 ## Instalacja (Revenge Next, porzucony)
 
 Settings → Revenge → Plugins → ikona zębatki → dodaj repozytorium (adres katalogu, bez `index.json` — Revenge dopisuje go sam):
