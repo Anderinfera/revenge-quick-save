@@ -3,6 +3,33 @@
   "name": "QuickSave",
   "description": "Copy link and Save buttons in Discord's image viewer.",
   "plugins": {
+    "anderinfera.channel-hide": {
+      "name": "ChannelHide",
+      "description": "Hides messages from chosen users, only in chosen channels. Visual only.",
+      "author": "Anderinfera",
+      "contributors": [
+        "Palm <629368283354628116> (https://github.com/PalmDevs \"GitHub\")"
+      ],
+      "icon": "EyeSlashIcon",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://raw.githubusercontent.com/Anderinfera/revenge-quick-save/main/valenced/repo/pool/anderinfera.channel-hide@1.0.0.zip",
+          "sha256": "5b652631f420554a28857d4e64d7ada82c43e44b7b57a6ba9df8860f712c3bf4",
+          "size": 3128,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
     "anderinfera.quick-save": {
       "name": "QuickSave",
       "description": "Copy link and Save buttons in the image viewer header. Saves files from chosen channels into chosen folders.",
