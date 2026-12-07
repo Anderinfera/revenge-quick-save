@@ -2,15 +2,7 @@ import Page from '@valenced/components/Page'
 import { Design } from '@valenced/discord/design'
 import { useMemo, useState } from 'react'
 import { ScrollView } from 'react-native'
-import {
-	describeChannel,
-	describeUser,
-	getUser,
-	listChannels,
-	parseChannelId,
-	parseUserId,
-	searchUsers,
-} from './shared'
+import { describeChannel, describeUser, listChannels, listUsers, parseChannelId, parseUserId } from './shared'
 import type { PluginSettingsComponent } from '@valenced/plugins/types'
 import type { ComponentProps } from 'react'
 import type { Option, Rule, Settings } from './shared'
@@ -22,117 +14,107 @@ type Props = ComponentProps<PluginSettingsComponent<{ jsonStorage: Settings }>>
 const MAX_RESULTS = 25
 
 export default function SettingsComponent({ api: { jsonStorage } }: Props) {
-	const rules = jsonStorage.use()?.rules ?? []
-	// Fresh channel list each time the screen opens.
-	useState(() => {
-		channelCache = undefined
-	})
+	const rules = jsonStorage.use()?.channels ?? []
 	// Arrays aren't deep-merged by jsonStorage.set, so this replaces the whole list.
-	const setRules = (next: Rule[]) => jsonStorage.set({ rules: next })
-	const updateRule = (userId: string, channelIds: string[]) =>
-		setRules(rules.map(r => (r.userId === userId ? { ...r, channelIds } : r)))
+	const setRules = (next: Rule[]) => jsonStorage.set({ channels: next })
+	const setUsers = (channelId: string, userIds: string[]) =>
+		setRules(rules.map(r => (r.channelId === channelId ? { ...r, userIds } : r)))
+
+	// Listing every channel is the expensive part, so it is done once per screen visit.
+	const [channels] = useState(listChannels)
 
 	return (
 		<ScrollView keyboardShouldPersistTaps="handled">
 			<Page>
 				{rules.length ? (
 					rules.map(rule => (
-						<RuleCard
-							key={rule.userId}
+						<ChannelCard
+							key={rule.channelId}
 							rule={rule}
-							onChannels={ids => updateRule(rule.userId, ids)}
-							onRemove={() => setRules(rules.filter(r => r.userId !== rule.userId))}
+							onUsers={ids => setUsers(rule.channelId, ids)}
+							onRemove={() => setRules(rules.filter(r => r.channelId !== rule.channelId))}
 						/>
 					))
 				) : (
 					<TableRowGroup>
-						<TableRow label="Brak użytkowników" subLabel="Dodaj użytkownika poniżej." />
+						<TableRow label="Brak kanałów" subLabel="Dodaj kanał poniżej." />
 					</TableRowGroup>
 				)}
 
 				<Picker
-					label="Dodaj użytkownika"
-					placeholder="Nazwa, ID albo @wzmianka"
-					parse={parseUserId}
-					describe={id => (getUser(id) ? describeUser(id) : `Użytkownik ${id}`)}
-					search={searchUsers}
-					taken={rules.map(r => r.userId)}
-					onPick={userId => setRules([...rules, { userId, channelIds: [] }])}
+					label="Dodaj kanał"
+					placeholder="Nazwa kanału, ID albo link"
+					parse={parseChannelId}
+					describe={id => describeChannel(id).name}
+					options={channels}
+					taken={rules.map(r => r.channelId)}
+					onPick={channelId => setRules([...rules, { channelId, userIds: [] }])}
 				/>
 			</Page>
 		</ScrollView>
 	)
 }
 
-function RuleCard({
+function ChannelCard({
 	rule,
-	onChannels,
+	onUsers,
 	onRemove,
 }: {
 	rule: Rule
-	onChannels: (ids: string[]) => void
+	onUsers: (ids: string[]) => void
 	onRemove: () => void
 }) {
+	const { name, guild } = describeChannel(rule.channelId)
+	const [users] = useState(() => listUsers(rule.channelId))
+
 	return (
 		<Card>
 			<Stack spacing={8}>
-				<Text variant="text-md/semibold">{describeUser(rule.userId)}</Text>
-				{rule.channelIds.length ? (
-					<TableRowGroup title="Ukryty na">
-						{rule.channelIds.map(id => {
-							const { name, guild } = describeChannel(id)
-							return (
-								<TableRow
-									key={id}
-									label={name}
-									subLabel={guild}
-									trailing={
-										<Button
-											variant="secondary"
-											size="sm"
-											text="Usuń"
-											onPress={() => onChannels(rule.channelIds.filter(c => c !== id))}
-										/>
-									}
-								/>
-							)
-						})}
+				<Text variant="text-md/semibold">{guild ? `${name} · ${guild}` : name}</Text>
+				{rule.userIds.length ? (
+					<TableRowGroup title="Ukryci">
+						{rule.userIds.map(id => (
+							<TableRow
+								key={id}
+								label={describeUser(id)}
+								trailing={
+									<Button
+										variant="secondary"
+										size="sm"
+										text="Usuń"
+										onPress={() => onUsers(rule.userIds.filter(u => u !== id))}
+									/>
+								}
+							/>
+						))}
 					</TableRowGroup>
 				) : (
 					<Text variant="text-sm/medium" color="text-muted">
-						Nie jest jeszcze nigdzie ukryty.
+						Nikt nie jest tu jeszcze ukryty.
 					</Text>
 				)}
 				<Picker
-					label="Dodaj kanał"
-					placeholder="Nazwa kanału, ID albo link"
-					parse={parseChannelId}
-					describe={id => describeChannel(id).name}
-					search={searchChannels}
-					taken={rule.channelIds}
-					onPick={id => onChannels([...rule.channelIds, id])}
+					label="Ukryj użytkownika"
+					placeholder="Nazwa, ID albo @wzmianka"
+					parse={parseUserId}
+					describe={describeUser}
+					options={users}
+					taken={rule.userIds}
+					onPick={id => onUsers([...rule.userIds, id])}
 				/>
-				<Button variant="destructive" size="sm" text="Usuń użytkownika" onPress={onRemove} />
+				<Button variant="destructive" size="sm" text="Usuń kanał" onPress={onRemove} />
 			</Stack>
 		</Card>
 	)
 }
 
-// Listing every channel is the expensive part, so it is done once per settings screen visit.
-let channelCache: Option[] | undefined
-function searchChannels(query: string): Option[] {
-	channelCache ??= listChannels()
-	const q = query.trim().toLowerCase()
-	return channelCache.filter(c => c.name.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q))
-}
-
-/** Text field that takes a pasted ID / link, or searches by name. */
+/** Text field that takes a pasted ID / link, or searches the given options by name. */
 function Picker({
 	label,
 	placeholder,
 	parse,
 	describe,
-	search,
+	options,
 	taken,
 	onPick,
 }: {
@@ -140,17 +122,22 @@ function Picker({
 	placeholder: string
 	parse: (input: string) => string | undefined
 	describe: (id: string) => string
-	search: (query: string) => Option[]
+	options: Option[]
 	taken: string[]
 	onPick: (id: string) => void
 }) {
 	const [query, setQuery] = useState('')
 	const pastedId = parse(query)
 	const searching = query.trim().length > 0 && !pastedId
-	const results = useMemo(
-		() => (searching ? search(query).filter(o => !taken.includes(o.id)).slice(0, MAX_RESULTS) : []),
-		[searching, query, taken],
-	)
+	const results = useMemo(() => {
+		if (!searching) return []
+		const q = query.trim().toLowerCase()
+		return options
+			.filter(
+				o => !taken.includes(o.id) && (o.name.toLowerCase().includes(q) || o.sub?.toLowerCase().includes(q)),
+			)
+			.slice(0, MAX_RESULTS)
+	}, [searching, query, options, taken])
 	const pick = (id: string) => {
 		onPick(id)
 		setQuery('')
@@ -171,9 +158,11 @@ function Picker({
 			)}
 			{searching && (
 				<TableRowGroup title={results.length ? 'Wyniki' : 'Brak wyników'}>
-					{results.map(o => (
-						<TableRow key={o.id} label={o.name} subLabel={o.sub} arrow onPress={() => pick(o.id)} />
-					))}
+					{results.length ? (
+						results.map(o => <TableRow key={o.id} label={o.name} subLabel={o.sub} arrow onPress={() => pick(o.id)} />)
+					) : (
+						<TableRow label={`Wczytanych do wyboru: ${options.length}`} subLabel="Możesz też wkleić ID albo link." />
+					)}
 				</TableRowGroup>
 			)}
 		</Stack>

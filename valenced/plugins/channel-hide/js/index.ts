@@ -22,7 +22,7 @@ interface ChatManager {
 export default plugin<{ jsonStorage: Settings }>({
 	jsonStorage: {
 		load: true,
-		default: { rules: [] },
+		default: { channels: [] },
 	},
 	start({ cleanup, jsonStorage }) {
 		cleanup(
@@ -31,7 +31,7 @@ export default plugin<{ jsonStorage: Settings }>({
 					instead(ChatManager.prototype, 'createRow', function (this: unknown, args, original) {
 						const [row] = args
 						// 1 = normal message row
-						if (row?.type === 1 && isHidden(jsonStorage.cache?.rules, row.message?.authorId, row.message?.channelId))
+						if (row?.type === 1 && isHidden(jsonStorage.cache?.channels, row.message?.authorId, row.message?.channelId))
 							return
 						return Reflect.apply(original, this, args)
 					}),

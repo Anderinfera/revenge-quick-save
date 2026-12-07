@@ -1,44 +1,44 @@
 import { Stores } from '@valenced/discord/flux'
 
 export interface Rule {
-	userId: string
-	channelIds: string[]
+	channelId: string
+	userIds: string[]
 }
 
 export interface Settings {
-	rules: Rule[]
+	channels: Rule[]
 }
 
 const stores = Stores as Record<string, any>
 
-export function getChannel(id: string | undefined): any {
-	return id ? stores.ChannelStore?.getChannel?.(id) : undefined
+const call = (store: string, method: string, ...args: unknown[]): any => {
+	try {
+		return stores[store]?.[method]?.(...args)
+	} catch {
+		return undefined
+	}
 }
 
-export function getUser(id: string | undefined): any {
-	return id ? stores.UserStore?.getUser?.(id) : undefined
-}
+export const getChannel = (id: string | undefined): any => (id ? call('ChannelStore', 'getChannel', id) : undefined)
+export const getUser = (id: string | undefined): any => (id ? call('UserStore', 'getUser', id) : undefined)
 
 /** Hidden in the channel itself, or in a thread / forum post under it. */
 export function isHidden(rules: Rule[] | undefined, userId: string | undefined, channelId: string | undefined): boolean {
 	if (!rules?.length || !userId || !channelId) return false
-	const rule = rules.find(r => r.userId === userId)
-	if (!rule?.channelIds.length) return false
-	if (rule.channelIds.includes(channelId)) return true
 	const parentId = getChannel(channelId)?.parent_id
-	return !!parentId && rule.channelIds.includes(parentId)
+	return rules.some(r => (r.channelId === channelId || r.channelId === parentId) && r.userIds.includes(userId))
 }
 
 export function describeUser(id: string): string {
 	const user = getUser(id)
-	if (!user) return `Nieznany użytkownik (${id})`
+	if (!user) return `Użytkownik ${id}`
 	return user.globalName && user.globalName !== user.username ? `${user.globalName} (@${user.username})` : `@${user.username}`
 }
 
 export function describeChannel(id: string): { name: string; guild?: string } {
 	const channel = getChannel(id)
-	if (!channel) return { name: `Nieznany kanał (${id})` }
-	const guild = channel.guild_id ? stores.GuildStore?.getGuild?.(channel.guild_id)?.name : undefined
+	if (!channel) return { name: `Kanał ${id}` }
+	const guild = channel.guild_id ? call('GuildStore', 'getGuild', channel.guild_id)?.name : undefined
 	return { name: `#${channel.name ?? id}`, guild }
 }
 
@@ -63,16 +63,24 @@ export function parseChannelId(input: string): string | undefined {
 export interface Option {
 	id: string
 	name: string
-	sub: string
+	sub?: string
 }
 
-/** Users Discord has loaded (friends, server members seen so far). */
-export function searchUsers(query: string): Option[] {
-	const q = query.trim().toLowerCase()
-	const users: any[] = Object.values(stores.UserStore?.getUsers?.() ?? {})
-	return users
-		.filter(u => !u.bot && (u.username?.toLowerCase().includes(q) || u.globalName?.toLowerCase().includes(q)))
-		.map(u => ({ id: u.id, name: u.globalName ?? u.username, sub: `@${u.username}` }))
+const ids = (value: unknown): string[] =>
+	Array.isArray(value) ? value.filter(v => typeof v === 'string') : value && typeof value === 'object' ? Object.keys(value) : []
+
+/** Server IDs, tried several ways since store methods differ between Discord versions. */
+function guildIds(): string[] {
+	for (const [store, method] of [
+		['GuildStore', 'getGuildIds'],
+		['GuildStore', 'getGuilds'],
+		['SortedGuildStore', 'getFlattenedGuildIds'],
+		['SortedGuildStore', 'guildIds'],
+	] as const) {
+		const found = ids(call(store, method))
+		if (found.length) return found
+	}
+	return []
 }
 
 // Text, announcement, forum and media channels.
@@ -80,15 +88,42 @@ const MESSAGE_TYPES = new Set([0, 5, 15, 16])
 
 /** Channels of every server the user is in. */
 export function listChannels(): Option[] {
-	const guilds: any[] = Object.values(stores.GuildStore?.getGuilds?.() ?? {})
 	const out: Option[] = []
-	for (const guild of guilds) {
-		const selectable = stores.GuildChannelStore?.getChannels?.(guild.id)?.SELECTABLE
+	for (const guildId of guildIds()) {
+		const guild = call('GuildStore', 'getGuild', guildId)?.name ?? guildId
+		const selectable = call('GuildChannelStore', 'getChannels', guildId)?.SELECTABLE
 		const channels: any[] = selectable
 			? selectable.map((entry: any) => entry.channel ?? entry)
-			: Object.values(stores.ChannelStore?.getMutableGuildChannelsForGuild?.(guild.id) ?? {})
+			: Object.values(call('ChannelStore', 'getMutableGuildChannelsForGuild', guildId) ?? {})
 		for (const channel of channels)
-			if (channel && MESSAGE_TYPES.has(channel.type)) out.push({ id: channel.id, name: `#${channel.name}`, sub: guild.name })
+			if (channel && MESSAGE_TYPES.has(channel.type)) out.push({ id: channel.id, name: `#${channel.name}`, sub: guild })
 	}
+	return out
+}
+
+function messageAuthors(channelId: string): string[] {
+	const messages = call('MessageStore', 'getMessages', channelId)
+	const list: any[] = messages?._array ?? messages?.toArray?.() ?? []
+	return list.map(m => m?.author?.id).filter(Boolean)
+}
+
+/** Users to pick from: authors of loaded messages in the channel first, then anyone else Discord has loaded. */
+export function listUsers(channelId: string): Option[] {
+	const seen = new Set<string>()
+	const out: Option[] = []
+	const add = (id: string) => {
+		if (seen.has(id)) return
+		seen.add(id)
+		const user = getUser(id)
+		if (!user || user.bot) return
+		out.push({ id, name: user.globalName ?? user.username, sub: `@${user.username}` })
+	}
+
+	for (const id of messageAuthors(channelId).reverse()) add(id)
+	for (const id of ids(call('UserStore', 'getUsers'))) add(id)
+	for (const id of ids(call('RelationshipStore', 'getFriendIDs'))) add(id)
+	for (const id of ids(call('RelationshipStore', 'getRelationships'))) add(id)
+	const guildId = getChannel(channelId)?.guild_id
+	if (guildId) for (const id of ids(call('GuildMemberStore', 'getMemberIds', guildId))) add(id)
 	return out
 }
